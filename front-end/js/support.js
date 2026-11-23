@@ -56,17 +56,28 @@ const fallbackPrograms = [
 const env = import.meta.env || {};
 const API_TIMEOUT_MS = Number(env.VITE_PUBLIC_DATA_TIMEOUT_MS || 8000);
 const SUPPORT_PROXY_ENDPOINT = env.VITE_SUPPORT_PROXY_ENDPOINT || '/api/support';
+const SUPPORT_SERVICE_TYPE = env.VITE_SOCIAL_SERVICE_TYPE_CODE || '8000';
+const SUPPORT_ROWS_PER_PAGE = Math.max(1, Number(env.VITE_SUPPORT_ROWS_PER_PAGE || 100));
+const SUPPORT_MAX_PAGES = Math.max(1, Number(env.VITE_SUPPORT_MAX_PAGES || 5));
 
 const SOURCE_CONFIGS = [
-	{ source: 'national', scope: '국가', defaultRegion: '전국' },
-	{ source: 'local', scope: '지자체', defaultRegion: '' },
-	{ source: 'youth', scope: '국가', defaultRegion: '전국' }
+	{
+		api: 'serviceList',
+		defaultRegion: '전국',
+		params: {
+			serviceType: SUPPORT_SERVICE_TYPE,
+			numOfRows: String(SUPPORT_ROWS_PER_PAGE),
+			pageNo: '1',
+			_type: 'json'
+		}
+	}
 ];
 
 let programs = [...fallbackPrograms];
 
 const supportGrid = document.getElementById('supportGrid');
 const supportKeyword = document.getElementById('supportKeyword');
+const supportSearchButton = document.getElementById('supportSearchButton');
 const supportRegion = document.getElementById('supportRegion');
 const supportAge = document.getElementById('supportAge');
 const supportSelectRow = document.getElementById('supportSelectRow');
@@ -150,60 +161,130 @@ function parseXmlItems(xmlText) {
 	});
 }
 
+function findFirstValue(node, keys) {
+	if (!node || typeof node !== 'object') {
+		return '';
+	}
+
+	for (const key of keys) {
+		const value = node[key];
+		if (value !== undefined && value !== null && String(value).trim()) {
+			return String(value).trim();
+		}
+	}
+
+	for (const value of Object.values(node)) {
+		if (value && typeof value === 'object') {
+			const found = findFirstValue(value, keys);
+			if (found) {
+				return found;
+			}
+		}
+	}
+
+	return '';
+}
+
+function classifyScope(regionText) {
+	const normalized = String(regionText || '').trim();
+	if (!normalized || normalized === '전국') {
+		return '국가';
+	}
+	return '지자체';
+}
+
 async function fetchSource(config) {
-	if (!config.source) {
+	if (!config.api) {
 		return [];
 	}
 
-	const url = new URL(SUPPORT_PROXY_ENDPOINT, window.location.origin);
-	url.searchParams.set('source', config.source);
-
-	const controller = new AbortController();
-	const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-	let response;
-	try {
-		response = await fetch(url.toString(), { signal: controller.signal });
-	} catch (error) {
-		if (error instanceof DOMException && error.name === 'AbortError') {
-			throw new Error(`API 응답 시간 초과(${API_TIMEOUT_MS}ms)`);
+	const requestPage = async (pageNo) => {
+		const url = new URL(SUPPORT_PROXY_ENDPOINT, window.location.origin);
+		url.searchParams.set('api', config.api);
+		const query = { ...(config.params || {}), pageNo: String(pageNo) };
+		for (const [key, value] of Object.entries(query)) {
+			if (value !== undefined && value !== null && String(value).trim()) {
+				url.searchParams.set(key, String(value).trim());
+			}
 		}
-		throw error;
-	} finally {
-		clearTimeout(timeoutId);
-	}
-	if (!response.ok) {
-		throw new Error(`API 요청 실패 (${response.status})`);
-	}
 
-	const contentType = response.headers.get('content-type') || '';
-	let records = [];
+		const controller = new AbortController();
+		const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+		try {
+			const response = await fetch(url.toString(), { signal: controller.signal });
+			if (!response.ok) {
+				throw new Error(`API 요청 실패 (${response.status})`);
+			}
 
-	if (contentType.includes('application/json')) {
-		const json = await response.json();
-		records = findFirstArray(json) || [];
-	} else {
-		const text = await response.text();
-		records = parseXmlItems(text);
+			const contentType = response.headers.get('content-type') || '';
+			if (contentType.includes('application/json')) {
+				const json = await response.json();
+				return {
+					records: findFirstArray(json) || [],
+					totalCount: Number(findFirstValue(json, ['totalCount', 'totCnt']) || 0)
+				};
+			}
+
+			const text = await response.text();
+			const records = parseXmlItems(text);
+			const totalCount = Number((text.match(/<totalCount>(\d+)<\/totalCount>/i) || [])[1] || 0);
+			return { records, totalCount };
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') {
+				throw new Error(`API 응답 시간 초과(${API_TIMEOUT_MS}ms)`);
+			}
+			throw error;
+		} finally {
+			clearTimeout(timeoutId);
+		}
+	};
+
+	const firstPage = await requestPage(1);
+	const records = [...firstPage.records];
+	const totalPages = firstPage.totalCount
+		? Math.ceil(firstPage.totalCount / SUPPORT_ROWS_PER_PAGE)
+		: 1;
+	const pageLimit = Math.min(totalPages, SUPPORT_MAX_PAGES);
+
+	for (let page = 2; page <= pageLimit; page += 1) {
+		const nextPage = await requestPage(page);
+		records.push(...nextPage.records);
 	}
 
 	return records
 		.map((record) => {
-			const title = pickValue(record, ['servNm', 'svcNm', 'title', 'programName', 'serviceName', 'bizNm']);
+			const title = pickValue(record, ['serviceName', 'servNm', 'svcNm', 'title', 'programName', 'bizNm']);
 			if (!title) {
 				return null;
 			}
 
-			const region = pickValue(record, ['ctpvNm', 'sidoNm', 'region', 'areaNm', 'signguNm'], config.defaultRegion || '전국');
-			const target = pickValue(record, ['sprtTrgtCn', 'target', 'trgterIndvdlArrayCn', 'tgtrDtlCn'], '대상 정보 확인 필요');
-			const support = pickValue(record, ['alwServCn', 'support', 'intrcnCn', 'servDgst'], '지원내용 확인 필요');
+			const region = pickValue(
+				record,
+				['sidoName', 'ctpvNm', 'sidoNm', 'region', 'areaNm', 'signguName', 'signguNm'],
+				config.defaultRegion || '전국'
+			);
+			const target = pickValue(
+				record,
+				['sprtTrgtCn', 'target', 'trgterIndvdlArrayCn', 'tgtrDtlCn', 'targetName', 'serviceTypeName'],
+				'대상 정보 확인 필요'
+			);
+			const support = pickValue(
+				record,
+				['alwServCn', 'support', 'intrcnCn', 'servDgst', 'serviceTypeName'],
+				'지원내용 확인 필요'
+			);
 			const period = pickValue(record, ['aplyPrdCn', 'period', 'rceptBgngYmd'], '모집 공고 확인');
 			const apply = pickValue(record, ['aplyMthCn', 'aplyMthdCn', 'apply'], '공고문 확인 후 신청');
 			const docs = pickValue(record, ['sbmsnDcmntCn', 'docs'], '신청 시 필요서류 확인');
-			const contact = pickValue(record, ['inqNum', 'callCenterNo', 'phoneNo', 'contact'], '관할 기관 문의');
+			const contact = pickValue(
+				record,
+				['inqNum', 'callCenterNo', 'phoneNo', 'contact', 'ownerName', 'providerName'],
+				'관할 기관 문의'
+			);
 
 			return {
 				title,
-				scope: config.scope,
+				scope: classifyScope(region),
 				region,
 				ages: inferAges(target),
 				target,
@@ -219,9 +300,9 @@ async function fetchSource(config) {
 }
 
 async function loadProgramsFromApi() {
-	const enabledSources = SOURCE_CONFIGS.filter((source) => source.source);
+	const enabledSources = SOURCE_CONFIGS.filter((source) => source.api);
 	if (!enabledSources.length) {
-		throw new Error('API URL이 설정되지 않았습니다.');
+		throw new Error('API 설정이 비어 있습니다.');
 	}
 
 	const settled = await Promise.allSettled(enabledSources.map((source) => fetchSource(source)));
@@ -352,6 +433,10 @@ function updateProgramCount() {
 	}
 }
 
+function isEnterKey(event) {
+	return event.key === 'Enter' || event.code === 'Enter' || event.keyCode === 13 || event.which === 13;
+}
+
 for (const button of scopeButtons) {
 	button.addEventListener('click', () => {
 		activeScope = button.dataset.scope || 'all';
@@ -365,6 +450,22 @@ for (const button of scopeButtons) {
 
 if (supportKeyword) {
 	supportKeyword.addEventListener('input', filterPrograms);
+	supportKeyword.addEventListener('keydown', (event) => {
+		if (isEnterKey(event) && !event.isComposing) {
+			event.preventDefault();
+			filterPrograms();
+		}
+	});
+	supportKeyword.addEventListener('keyup', (event) => {
+		if (isEnterKey(event) && !event.isComposing) {
+			event.preventDefault();
+			filterPrograms();
+		}
+	});
+}
+
+if (supportSearchButton) {
+	supportSearchButton.addEventListener('click', filterPrograms);
 }
 
 if (supportRegion) {

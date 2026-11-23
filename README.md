@@ -70,12 +70,21 @@ project/
 ```env
 VITE_KAKAO_JAVASCRIPT_KEY=your_kakao_javascript_key
 VITE_KAKAO_REST_API_KEY=your_kakao_rest_api_key
-VITE_PUBLIC_DATA_API_KEY=your_public_data_key
 VITE_MOLIT_API_KEY=your_molit_key
+
+# 사회서비스 전자바우처 OpenAPI
+VITE_SOCIAL_SERVICE_API_KEY=your_socialservice_service_key
+VITE_SOCIAL_SERVICE_BASE_URL=https://api.socialservice.or.kr:444/api/service
+VITE_SOCIAL_SERVICE_TYPE_CODE=8000
+VITE_SUPPORT_ROWS_PER_PAGE=100
+VITE_SUPPORT_MAX_PAGES=5
+
+# (선택) 기존 source 방식 호환
+VITE_PUBLIC_DATA_API_KEY=your_public_data_key
 VITE_PUBLIC_DATA_NATIONAL_URL=your_national_support_api_url
 VITE_PUBLIC_DATA_LOCAL_URL=your_local_support_api_url
 VITE_PUBLIC_DATA_YOUTH_URL=your_youth_support_api_url
-VITE_PUBLIC_DATA_KEY_PARAM=serviceKey
+VITE_PUBLIC_DATA_KEY_PARAM=ServiceKey
 VITE_SUPPORT_PROXY_ENDPOINT=/api/support
 ```
 
@@ -83,6 +92,15 @@ VITE_SUPPORT_PROXY_ENDPOINT=/api/support
 
 정부지원사업 페이지는 브라우저에서 공공데이터 API를 직접 호출하지 않고,
 Vite 개발 서버의 `/api/support` 프록시를 통해 호출합니다.
+
+기본 연동 방식(문서 기반)은 아래와 같습니다.
+
+- `GET /api/support?api=serviceList&serviceType=8000&pageNo=1&numOfRows=100&_type=json`
+- `GET /api/support?api=serviceType`
+- `GET /api/support?api=sido`
+- `GET /api/support?api=signgu&sido=006`
+- `GET /api/support?api=providerList&sido=006&signgu=3620000&serviceType=8000`
+- `GET /api/support?api=qualityList&year=2026&sido=006&signgu=3620000`
 
 ## 실행 방법
 
