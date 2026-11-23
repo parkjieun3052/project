@@ -109,7 +109,9 @@ export default defineConfig(({ mode }) => {
         input: {
           main: 'index.html',
           search: 'search.html',
-          support: 'support.html'
+          support: 'support.html',
+          login: 'login.html',
+          signUp: 'sign-up.html'
         }
       }
     }

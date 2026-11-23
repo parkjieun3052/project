@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>회원가입 | 토닥</title>
+  <script type="module" crossorigin src="/assets/signUp-BPgXeT17.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-F74HNNgh.js">
+  <link rel="stylesheet" crossorigin href="/assets/signUp-BZDfO4Xq.css">
+</head>
+<body>
+    <main class="sign-up-wrap">
+        <a class="sign-up-brand" href="index.html" aria-label="토닥 홈으로 이동">
+            <span class="brand-mark" aria-hidden="true">
+                <img src="/assets/counsellor-icon-Bw7qGlWz.png" alt="토닥 로고" />
+            </span>
+            <span class="brand-text">토닥</span>
+        </a>
+
+        <h3>회원가입</h3>
+        <hr />
+        <form id="signUpForm" novalidate>
+            <div class="field-group">
+                <label for="username">아이디</label>
+                <input id="username" name="username" type="text" placeholder="아이디를 입력하세요" required />
+            </div>
+
+            <div class="field-group">
+                <label for="password">비밀번호</label>
+                <input id="password" name="password" type="password" placeholder="비밀번호를 입력하세요" required />
+            </div>
+
+            <div class="field-group">
+                <label for="confirmPassword">비밀번호 확인</label>
+                <input id="confirmPassword" name="confirmPassword" type="password" placeholder="비밀번호를 다시 입력하세요" required />
+            </div>
+
+            <div class="field-group">
+                <label for="role">역할 선택</label>
+                <select id="role" name="role" required>
+                    <option value="client" selected>내담자</option>
+                    <option value="counselor">상담사</option>
+                </select>
+            </div>
+
+            <section id="clientSection" class="role-section">
+                <h2>내담자 정보</h2>
+                <div class="field-group">
+                    <label for="clientGoal">상담 목적</label>
+                    <textarea id="clientGoal" name="clientGoal" placeholder="상담이 필요한 이유를 간단히 작성하세요"></textarea>
+                </div>
+                <div class="field-group">
+                    <label for="clientAge">나이</label>
+                    <input id="clientAge" name="clientAge" type="number" min="1" max="120" placeholder="예: 27" />
+                </div>
+                <div class="field-group">
+                    <label for="clientType">원하는 상담 유형</label>
+                    <select id="clientType" name="clientType">
+                        <option value="">선택하세요</option>
+                        <option value="개인상담">개인상담</option>
+                        <option value="가족상담">가족상담</option>
+                        <option value="부부상담">부부상담</option>
+                        <option value="청소년상담">청소년상담</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label for="clientTime">상담 가능 시간</label>
+                    <input id="clientTime" name="clientTime" type="text" placeholder="예: 평일 19:00 이후" />
+                </div>
+            </section>
+
+            <section id="counselorSection" class="role-section hidden">
+                <h2>상담사 정보</h2>
+                <div class="field-group">
+                    <label for="counselorSpecialty">전문 분야</label>
+                    <input id="counselorSpecialty" name="counselorSpecialty" type="text" placeholder="예: 우울, 불안, 가족관계" />
+                </div>
+                <div class="field-group">
+                    <label for="counselorCareer">경력(년)</label>
+                    <input id="counselorCareer" name="counselorCareer" type="number" min="0" max="60" placeholder="예: 8" />
+                </div>
+                <div class="field-group">
+                    <label for="counselorTime">상담 가능 시간</label>
+                    <input id="counselorTime" name="counselorTime" type="text" placeholder="예: 화/목 10:00~18:00" />
+                </div>
+            </section>
+
+            <p class="error" id="formError" aria-live="polite"></p>
+            <button class="submit-button" type="submit">회원가입</button>
+        </form>
+    </main>
+
+</body>
+</html>
