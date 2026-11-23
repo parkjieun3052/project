@@ -1,0 +1,150 @@
+:root {
+    --bg: #f5f6f2;
+    --surface: #ffffff;
+    --text: #1f2d23;
+    --muted: #5b6f62;
+    --border: rgba(120, 140, 122, 0.24);
+    --primary: #7cb97a;
+    --primary-deep: #5e8d65;
+    --danger: #bf4d4d;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Noto Sans KR", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+}
+
+.sign-up-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: inherit;
+    margin-bottom: 10px;
+}
+
+.brand-mark {
+    width: 42px;
+    height: 42px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(120, 140, 122, 0.2);
+    box-shadow: 0 8px 14px rgba(85, 122, 86, 0.08);
+    overflow: hidden;
+}
+
+.brand-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.brand-text {
+    font-size: 1.18rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+
+.sign-up-wrap {
+    width: min(680px, calc(100% - 32px));
+    margin: 36px auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 14px 28px rgba(86, 112, 92, 0.08);
+}
+
+h1 {
+    margin: 0;
+    font-size: 1.7rem;
+    letter-spacing: -0.03em;
+}
+
+.desc {
+    margin: 8px 0 20px;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+form {
+    display: grid;
+    gap: 14px;
+}
+
+.field-group {
+    display: grid;
+    gap: 6px;
+}
+
+label {
+    font-size: 0.92rem;
+    font-weight: 700;
+}
+
+input,
+select,
+textarea {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font: inherit;
+    color: inherit;
+    background: #fff;
+}
+
+textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: 2px solid rgba(124, 185, 122, 0.25);
+    border-color: rgba(124, 185, 122, 0.45);
+}
+
+.role-section {
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    background: rgba(245, 248, 244, 0.7);
+}
+
+.role-section h2 {
+    margin: 0 0 12px;
+    font-size: 1.05rem;
+}
+
+.hidden {
+    display: none;
+}
+
+.error {
+    min-height: 18px;
+    margin: 0;
+    font-size: 0.88rem;
+    color: var(--danger);
+}
+
+.submit-button {
+    margin-top: 6px;
+    height: 48px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--primary), var(--primary-deep));
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
