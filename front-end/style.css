@@ -112,28 +112,6 @@ input {
   color: var(--text);
 }
 
-.menu-button {
-  width: 42px;
-  height: 42px;
-  background: rgba(255,255,255,0.8);
-  border: 1px solid rgba(124, 141, 126, 0.2);
-  border-radius: 50%;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  cursor: pointer;
-}
-
-.menu-button span {
-  width: 16px;
-  height: 2px;
-  border-radius: 999px;
-  background: var(--text);
-  display: block;
-}
-
 .home-main {
   width: min(1200px, calc(100% - 48px));
   margin: 26px auto 0;

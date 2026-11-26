@@ -1,5 +1,3 @@
-const menuButton = document.getElementById('menuButton');
-const mainNav = document.getElementById('mainNav');
 const nameSearchForm = document.getElementById('nameSearchForm');
 const regionSearchForm = document.getElementById('regionSearchForm');
 const regionSelect = document.getElementById('regionSelect');
@@ -7,13 +5,6 @@ const nearbyButton = document.getElementById('nearbyButton');
 const resultMessage = document.getElementById('resultMessage');
 const resultCount = document.getElementById('resultCount');
 const centerResults = document.getElementById('centerResults');
-
-if (menuButton && mainNav) {
-  menuButton.addEventListener('click', () => {
-    const isOpen = mainNav.classList.toggle('is-open');
-    menuButton.setAttribute('aria-expanded', String(isOpen));
-  });
-}
 
 function setResults(regionText, count) {
   if (resultMessage) {
