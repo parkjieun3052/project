@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     root: 'front-end',
-    envDir: 'front-end',
+    envDir: '.',
     plugins: [
       {
         name: 'support-api-proxy',

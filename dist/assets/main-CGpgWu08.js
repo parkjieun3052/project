@@ -1,0 +1,1 @@
+import{t as e}from"./modulepreload-polyfill-F74HNNgh.js";var t=e((()=>{for(let e of document.querySelectorAll(`.inactive-link`))e.addEventListener(`click`,e=>{e.preventDefault(),alert(`해당 기능은 아직 준비 중입니다.`)})}));export{t};

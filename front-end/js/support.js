@@ -56,38 +56,50 @@ const fallbackPrograms = [
 const env = import.meta.env || {};
 const API_TIMEOUT_MS = Number(env.VITE_PUBLIC_DATA_TIMEOUT_MS || 8000);
 const SUPPORT_PROXY_ENDPOINT = env.VITE_SUPPORT_PROXY_ENDPOINT || '/api/support';
-const SUPPORT_SERVICE_TYPE = env.VITE_SOCIAL_SERVICE_TYPE_CODE || '8000';
 const SUPPORT_ROWS_PER_PAGE = Math.max(1, Number(env.VITE_SUPPORT_ROWS_PER_PAGE || 100));
 const SUPPORT_MAX_PAGES = Math.max(1, Number(env.VITE_SUPPORT_MAX_PAGES || 5));
+const COUNSELING_TYPE_PATTERN = /상담|심리|정신건강/;
+const NATIONAL_KEYWORDS = String(env.VITE_WELFARE_SEARCH_WORDS || '심리상담,마음건강,정신건강')
+	.split(',')
+	.map((keyword) => keyword.trim())
+	.filter(Boolean);
+const NATIONAL_THEMES = String(env.VITE_WELFARE_THEME_CODES || '')
+	.split(',')
+	.map((theme) => theme.trim())
+	.filter(Boolean);
 
 const SOURCE_CONFIGS = [
-	{
-		api: 'serviceList',
+	...NATIONAL_KEYWORDS.map((searchWrd) => ({
+		api: 'welfareList',
+		sourceType: 'nationalWelfare',
 		defaultRegion: '전국',
 		params: {
-			serviceType: SUPPORT_SERVICE_TYPE,
-			numOfRows: String(SUPPORT_ROWS_PER_PAGE),
+			srchKeyCode: '003',
+			searchWrd,
 			pageNo: '1',
-			_type: 'json'
+			numOfRows: String(SUPPORT_ROWS_PER_PAGE)
 		}
-	}
+	})),
+	...NATIONAL_THEMES.map((intrsThemaArray) => ({
+		api: 'welfareList',
+		sourceType: 'nationalWelfare',
+		defaultRegion: '전국',
+		params: {
+			srchKeyCode: '003',
+			intrsThemaArray,
+			pageNo: '1',
+			numOfRows: String(SUPPORT_ROWS_PER_PAGE)
+		}
+	}))
 ];
 
 let programs = [...fallbackPrograms];
 
 const supportGrid = document.getElementById('supportGrid');
-const supportKeyword = document.getElementById('supportKeyword');
-const supportSearchButton = document.getElementById('supportSearchButton');
-const supportRegion = document.getElementById('supportRegion');
-const supportAge = document.getElementById('supportAge');
-const supportSelectRow = document.getElementById('supportSelectRow');
-const supportRegionWrap = document.getElementById('supportRegionWrap');
-const supportAgeWrap = document.getElementById('supportAgeWrap');
-const scopeButtons = document.querySelectorAll('.support-filter-chip');
+const supportRefreshButton = document.getElementById('supportRefreshButton');
 const supportResultText = document.getElementById('supportResultText');
 const programCount = document.getElementById('programCount');
-
-let activeScope = 'all';
+const SUPPORT_STATUS_MESSAGE = '지원사업 최신목록을 불러오는 중입니다.';
 
 function pickValue(record, keys, fallback = '') {
 	for (const key of keys) {
@@ -122,7 +134,11 @@ function inferAges(targetText) {
 		ages.push('보호자');
 	}
 
-	return ages.length ? ages : ['성인'];
+	if (ages.length) {
+		return ages;
+	}
+
+	return [];
 }
 
 function findFirstArray(node) {
@@ -148,17 +164,27 @@ function parseXmlItems(xmlText) {
 	const xml = parser.parseFromString(xmlText, 'application/xml');
 	const parserError = xml.querySelector('parsererror');
 	if (parserError) {
-		return [];
+		return { records: [], totalCount: 0, resultCode: '', resultMsg: '' };
 	}
 
-	const items = [...xml.querySelectorAll('item')];
-	return items.map((item) => {
+	const resultCode = (xml.querySelector('resultCode')?.textContent || '').trim();
+	const resultMsg = (xml.querySelector('resultMsg')?.textContent || '').trim();
+	const totalCount = Number((xml.querySelector('totalCount')?.textContent || '0').trim() || 0);
+
+	const itemElements = [
+		...xml.querySelectorAll('item'),
+		...xml.querySelectorAll('servList')
+	];
+
+	const records = itemElements.map((item) => {
 		const data = {};
 		for (const child of [...item.children]) {
 			data[child.tagName] = child.textContent?.trim() || '';
 		}
 		return data;
 	});
+
+	return { records, totalCount, resultCode, resultMsg };
 }
 
 function findFirstValue(node, keys) {
@@ -193,6 +219,84 @@ function classifyScope(regionText) {
 	return '지자체';
 }
 
+function parseDateValue(rawDate) {
+	const digits = String(rawDate ?? '').replace(/\D/g, '');
+	if (digits.length !== 8) {
+		return null;
+	}
+
+	const year = Number(digits.slice(0, 4));
+	const month = Number(digits.slice(4, 6));
+	const day = Number(digits.slice(6, 8));
+	if (!year || month < 1 || month > 12 || day < 1 || day > 31) {
+		return null;
+	}
+
+	return new Date(year, month - 1, day);
+}
+
+function formatDateValue(rawDate) {
+	const digits = String(rawDate ?? '').replace(/\D/g, '');
+	if (digits.length !== 8) {
+		return '';
+	}
+	return `${digits.slice(0, 4)}.${digits.slice(4, 6)}.${digits.slice(6, 8)}`;
+}
+
+function buildPeriod(startDateRaw, finishDateRaw) {
+	const start = formatDateValue(startDateRaw);
+	const finish = formatDateValue(finishDateRaw);
+	if (start && finish) {
+		return `${start} ~ ${finish}`;
+	}
+	if (start) {
+		return `${start} ~`;
+	}
+	if (finish) {
+		return `~ ${finish}`;
+	}
+	return '모집 공고 확인';
+}
+
+function getApplicationStatus(startDateRaw, finishDateRaw) {
+	const today = new Date();
+	today.setHours(0, 0, 0, 0);
+
+	const startDate = parseDateValue(startDateRaw);
+	const finishDate = parseDateValue(finishDateRaw);
+
+	if (finishDate && finishDate < today) {
+		return '접수마감';
+	}
+	if (startDate && startDate > today) {
+		return '접수예정';
+	}
+	return '접수중';
+}
+
+function isCounselingProgram(program) {
+	const text = `${program.serviceTypeName || ''} ${program.title || ''} ${program.support || ''}`;
+	return COUNSELING_TYPE_PATTERN.test(text);
+}
+
+function sanitizeBokjiroUrl(rawUrl) {
+	const value = String(rawUrl || '').trim();
+	if (!value) {
+		return '';
+	}
+
+	try {
+		const parsed = new URL(value);
+		const host = parsed.hostname.toLowerCase();
+		if (parsed.protocol === 'https:' && (host === 'www.bokjiro.go.kr' || host === 'bokjiro.go.kr')) {
+			return parsed.toString();
+		}
+		return '';
+	} catch {
+		return '';
+	}
+}
+
 async function fetchSource(config) {
 	if (!config.api) {
 		return [];
@@ -219,6 +323,10 @@ async function fetchSource(config) {
 			const contentType = response.headers.get('content-type') || '';
 			if (contentType.includes('application/json')) {
 				const json = await response.json();
+				const resultCode = findFirstValue(json, ['resultCode']);
+				if (resultCode && resultCode !== '0' && resultCode !== '00') {
+					throw new Error(`API 오류(${resultCode}): ${findFirstValue(json, ['resultMsg']) || '원인 미상'}`);
+				}
 				return {
 					records: findFirstArray(json) || [],
 					totalCount: Number(findFirstValue(json, ['totalCount', 'totCnt']) || 0)
@@ -226,9 +334,11 @@ async function fetchSource(config) {
 			}
 
 			const text = await response.text();
-			const records = parseXmlItems(text);
-			const totalCount = Number((text.match(/<totalCount>(\d+)<\/totalCount>/i) || [])[1] || 0);
-			return { records, totalCount };
+			const xmlParsed = parseXmlItems(text);
+			if (xmlParsed.resultCode && xmlParsed.resultCode !== '0' && xmlParsed.resultCode !== '00') {
+				throw new Error(`API 오류(${xmlParsed.resultCode}): ${xmlParsed.resultMsg || '원인 미상'}`);
+			}
+			return { records: xmlParsed.records, totalCount: xmlParsed.totalCount };
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') {
 				throw new Error(`API 응답 시간 초과(${API_TIMEOUT_MS}ms)`);
@@ -247,56 +357,89 @@ async function fetchSource(config) {
 	const pageLimit = Math.min(totalPages, SUPPORT_MAX_PAGES);
 
 	for (let page = 2; page <= pageLimit; page += 1) {
-		const nextPage = await requestPage(page);
-		records.push(...nextPage.records);
+		try {
+			const nextPage = await requestPage(page);
+			records.push(...nextPage.records);
+		} catch (error) {
+			console.warn(`추가 페이지(${page}) 로딩 실패로 현재까지 데이터만 사용합니다.`, error);
+			break;
+		}
 	}
 
-	return records
+	const normalized = records
 		.map((record) => {
-			const title = pickValue(record, ['serviceName', 'servNm', 'svcNm', 'title', 'programName', 'bizNm']);
+			const title = pickValue(record, ['servNm', 'serviceName', 'svcNm', 'title', 'programName', 'bizNm']);
 			if (!title) {
 				return null;
 			}
+
+			const serviceTypeName = pickValue(record, ['intrsThemaArray', 'serviceTypeName', 'servTypeNm', 'typeName'], '');
+			const startDateRaw = pickValue(record, ['startDate', 'rceptBgngYmd', 'startYmd'], '');
+			const finishDateRaw = pickValue(record, ['finishDate', 'rceptEndYmd', 'endYmd'], '');
 
 			const region = pickValue(
 				record,
 				['sidoName', 'ctpvNm', 'sidoNm', 'region', 'areaNm', 'signguName', 'signguNm'],
 				config.defaultRegion || '전국'
 			);
+			const targetFromArrays = [
+				pickValue(record, ['lifeArray'], ''),
+				pickValue(record, ['trgterIndvdlArray'], '')
+			]
+				.filter(Boolean)
+				.join(' / ');
 			const target = pickValue(
 				record,
-				['sprtTrgtCn', 'target', 'trgterIndvdlArrayCn', 'tgtrDtlCn', 'targetName', 'serviceTypeName'],
-				'대상 정보 확인 필요'
+				['sprtTrgtCn', 'target', 'trgterIndvdlArrayCn', 'tgtrDtlCn', 'targetName'],
+				targetFromArrays
 			);
 			const support = pickValue(
 				record,
-				['alwServCn', 'support', 'intrcnCn', 'servDgst', 'serviceTypeName'],
-				'지원내용 확인 필요'
+				['servDgst', 'alwServCn', 'support', 'intrcnCn', 'serviceTypeName'],
+				serviceTypeName
 			);
-			const period = pickValue(record, ['aplyPrdCn', 'period', 'rceptBgngYmd'], '모집 공고 확인');
-			const apply = pickValue(record, ['aplyMthCn', 'aplyMthdCn', 'apply'], '공고문 확인 후 신청');
-			const docs = pickValue(record, ['sbmsnDcmntCn', 'docs'], '신청 시 필요서류 확인');
+			const supportCycle = pickValue(record, ['sprtCycNm'], '');
+			const period = supportCycle || buildPeriod(startDateRaw, finishDateRaw);
+			const apply = pickValue(record, ['aplyMthCn', 'aplyMthdCn', 'apply'], '');
+			const docs = pickValue(record, ['sbmsnDcmntCn', 'docs'], '');
 			const contact = pickValue(
 				record,
-				['inqNum', 'callCenterNo', 'phoneNo', 'contact', 'ownerName', 'providerName'],
-				'관할 기관 문의'
+				['rprsCtadr', 'callCenterNo', 'phoneNo', 'contact', 'ownerName', 'providerName'],
+				''
 			);
+			const operator = pickValue(record, ['jurMnofNm', 'ownerName', 'operatorName'], '');
+			const sourceUrl = sanitizeBokjiroUrl(pickValue(record, ['servDtlLink'], ''));
+			const baseYear = Number(pickValue(record, ['serviceYear'], String(new Date().getFullYear()))) || new Date().getFullYear();
 
 			return {
 				title,
+				serviceTypeName,
 				scope: classifyScope(region),
+				isNational: true,
+				isLocal: region !== '전국',
 				region,
 				ages: inferAges(target),
 				target,
 				support,
+				supportCycle,
 				period,
-				status: '접수중',
+				status: getApplicationStatus(startDateRaw, finishDateRaw),
 				apply,
 				docs,
-				contact
+				contact,
+				operator,
+				sourceUrl,
+				baseYear
 			};
 		})
 		.filter(Boolean);
+
+	const counselingOnly = normalized.filter((item) => isCounselingProgram(item));
+	if (!counselingOnly.length) {
+		throw new Error('상담 관련 사업을 찾지 못했습니다.');
+	}
+
+	return counselingOnly;
 }
 
 async function loadProgramsFromApi() {
@@ -314,7 +457,7 @@ async function loadProgramsFromApi() {
 	}
 
 	if (!merged.length) {
-		throw new Error('API 응답에서 사업 데이터를 찾지 못했습니다.');
+		throw new Error('상담 관련 사업을 찾지 못했습니다.');
 	}
 
 	const deduped = [];
@@ -340,91 +483,74 @@ function getStatusClass(status) {
 	return 'is-open';
 }
 
+function escapeHtml(value) {
+	return String(value ?? '')
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
 function renderPrograms(list) {
 	if (!supportGrid) {
 		return;
 	}
 
 	if (!list.length) {
-		supportGrid.innerHTML = '<p class="support-empty">조건에 맞는 사업이 없습니다. 검색어 또는 필터를 변경해 보세요.</p>';
-		if (supportResultText) {
-			supportResultText.textContent = '검색 결과가 없습니다.';
-		}
+		supportGrid.innerHTML = '<p class="support-empty">표시할 지원사업이 없습니다.</p>';
 		return;
 	}
 
 	supportGrid.innerHTML = list
 		.map((program) => {
 			const statusClass = getStatusClass(program.status);
+			const scope = escapeHtml(program.scope);
+			const region = escapeHtml(program.region);
+			const status = escapeHtml(program.status);
+			const title = escapeHtml(program.title);
+			const target = escapeHtml(program.target);
+			const support = escapeHtml(program.support);
+			const period = escapeHtml(program.period);
+			const contact = escapeHtml(program.contact);
+			const apply = escapeHtml(program.apply);
+			const docs = escapeHtml(program.docs);
+			const operator = escapeHtml(program.operator);
+			const sourceUrl = escapeHtml(program.sourceUrl);
+			const baseYear = escapeHtml(program.baseYear);
+			const targetSection = target ? `<p class="support-target"><strong>지원대상</strong> ${target}</p>` : '';
+			const operatorSection = operator ? `<p class="support-target"><strong>운영기관</strong> ${operator}</p>` : '';
+			const contactRow = contact ? `<li><strong>문의처</strong> ${contact}</li>` : '';
+			const applyRow = apply ? `<p><strong>신청방법</strong> ${apply}</p>` : '';
+			const docsRow = docs ? `<p><strong>준비서류</strong> ${docs}</p>` : '';
+			const sourceRow = sourceUrl ? `<li><strong>출처</strong> <a href="${sourceUrl}" target="_blank" rel="noopener noreferrer">복지로 상세 보기</a></li>` : '';
+			const yearRow = baseYear ? `<li><strong>기준연도</strong> ${baseYear}</li>` : '';
+			const detailSection = applyRow || docsRow
+				? `<details><summary>신청방법/서류 보기</summary>${applyRow}${docsRow}</details>`
+				: '';
+			const periodLabel = program.supportCycle ? '지원주기' : '신청기간';
 			return `
 				<article class="support-card">
 					<div class="support-card-head">
-						<span class="support-badge">${program.scope} · ${program.region}</span>
-						<span class="support-state ${statusClass}">${program.status}</span>
+						<span class="support-badge">${scope} · ${region}</span>
+						<span class="support-state ${statusClass}">${status}</span>
 					</div>
-					<h3>${program.title}</h3>
-					<p class="support-target"><strong>지원대상</strong> ${program.target}</p>
-					<p class="support-benefit"><strong>지원내용</strong> ${program.support}</p>
+					<h3>${title}</h3>
+					${operatorSection}
+					${targetSection}
+					<p class="support-benefit"><strong>지원내용</strong> ${support}</p>
 					<ul>
-						<li><strong>신청기간</strong> ${program.period}</li>
-						<li><strong>문의처</strong> ${program.contact}</li>
+						<li><strong>${periodLabel}</strong> ${period}</li>
+						${yearRow}
+						${sourceRow}
+						${contactRow}
 					</ul>
-					<details>
-						<summary>신청방법/서류 보기</summary>
-						<p><strong>신청방법</strong> ${program.apply}</p>
-						<p><strong>준비서류</strong> ${program.docs}</p>
-					</details>
+					${detailSection}
 				</article>
 			`;
 		})
 		.join('');
 
-	if (supportResultText) {
-		supportResultText.textContent = `총 ${list.length}개 사업이 검색되었습니다.`;
-	}
-}
-
-function filterPrograms() {
-	const keyword = (supportKeyword?.value || '').trim();
-	const selectedRegion = supportRegion?.value || 'all';
-	const selectedAge = supportAge?.value || 'all';
-	const useRegionFilter = activeScope === '지자체';
-	const useAgeFilter = activeScope === '연령별';
-	const filtered = programs.filter((program) => {
-		const matchesScope = activeScope === 'all' || activeScope === '연령별' || program.scope === activeScope;
-		const matchesRegion = !useRegionFilter || selectedRegion === 'all' || program.region === selectedRegion || program.region === '전국';
-		const matchesAge = !useAgeFilter || selectedAge === 'all' || program.ages.includes(selectedAge);
-		const haystack = `${program.title} ${program.target} ${program.region} ${program.support}`;
-		const matchesKeyword = !keyword || haystack.includes(keyword);
-		return matchesScope && matchesRegion && matchesAge && matchesKeyword;
-	});
-
-	renderPrograms(filtered);
-}
-
-function updateConditionalFilters() {
-	const showRegion = activeScope === '지자체';
-	const showAge = activeScope === '연령별';
-
-	if (supportRegionWrap) {
-		supportRegionWrap.classList.toggle('is-visible', showRegion);
-	}
-
-	if (supportAgeWrap) {
-		supportAgeWrap.classList.toggle('is-visible', showAge);
-	}
-
-	if (supportSelectRow) {
-		supportSelectRow.classList.toggle('is-visible', showRegion || showAge);
-	}
-
-	if (!showRegion && supportRegion) {
-		supportRegion.value = 'all';
-	}
-
-	if (!showAge && supportAge) {
-		supportAge.value = 'all';
-	}
 }
 
 function updateProgramCount() {
@@ -433,74 +559,39 @@ function updateProgramCount() {
 	}
 }
 
-function isEnterKey(event) {
-	return event.key === 'Enter' || event.code === 'Enter' || event.keyCode === 13 || event.which === 13;
-}
-
-for (const button of scopeButtons) {
-	button.addEventListener('click', () => {
-		activeScope = button.dataset.scope || 'all';
-		for (const node of scopeButtons) {
-			node.classList.toggle('active', node === button);
-		}
-		updateConditionalFilters();
-		filterPrograms();
-	});
-}
-
-if (supportKeyword) {
-	supportKeyword.addEventListener('input', filterPrograms);
-	supportKeyword.addEventListener('keydown', (event) => {
-		if (isEnterKey(event) && !event.isComposing) {
-			event.preventDefault();
-			filterPrograms();
-		}
-	});
-	supportKeyword.addEventListener('keyup', (event) => {
-		if (isEnterKey(event) && !event.isComposing) {
-			event.preventDefault();
-			filterPrograms();
-		}
-	});
-}
-
-if (supportSearchButton) {
-	supportSearchButton.addEventListener('click', filterPrograms);
-}
-
-if (supportRegion) {
-	supportRegion.addEventListener('change', filterPrograms);
-}
-
-if (supportAge) {
-	supportAge.addEventListener('change', filterPrograms);
-}
-
-async function init() {
-	updateProgramCount();
-	updateConditionalFilters();
-	filterPrograms();
+async function refreshPrograms() {
+	if (supportRefreshButton) {
+		supportRefreshButton.disabled = true;
+	}
+	if (supportResultText) {
+		supportResultText.textContent = SUPPORT_STATUS_MESSAGE;
+	}
 
 	try {
-		if (supportResultText) {
-			supportResultText.textContent = '기본 목록을 먼저 표시했고, 정부지원사업 API 최신 정보를 불러오는 중입니다.';
-		}
 		programs = await loadProgramsFromApi();
-		if (supportResultText) {
-			supportResultText.textContent = `API 연동 완료: 총 ${programs.length}개 사업`;
-		}
+		renderPrograms(programs);
 	} catch (error) {
 		console.error(error);
 		programs = fallbackPrograms;
+		renderPrograms(programs);
+	} finally {
+		updateProgramCount();
 		if (supportResultText) {
-			const reason = error instanceof Error ? error.message : '알 수 없는 오류';
-			supportResultText.textContent = `API 연결 실패(${reason}) - 기본 목록을 표시합니다. 환경변수/API URL/CORS를 확인하세요.`;
+			supportResultText.textContent = '';
+		}
+		if (supportRefreshButton) {
+			supportRefreshButton.disabled = false;
 		}
 	}
-
-	updateProgramCount();
-	updateConditionalFilters();
-	filterPrograms();
 }
 
-init();
+if (supportRefreshButton) {
+	supportRefreshButton.addEventListener('click', refreshPrograms);
+}
+
+renderPrograms(programs);
+updateProgramCount();
+if (supportResultText) {
+	supportResultText.textContent = '';
+}
+refreshPrograms();

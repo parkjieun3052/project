@@ -1,141 +1,188 @@
-# 토닥(TODAK)
+# 토닥 (TODAK)
 
-마음이 편안해지는 순간을 만드는 상담센터 찾기 웹 프로젝트입니다.
+마음이 편안해지는 순간을 돕는 상담센터 검색 및 정부지원사업 조회 웹 프로젝트입니다.
 
-## 프로젝트 소개
+## 소개
 
-이 프로젝트는 상담센터를 쉽게 찾고, 위치를 확인하며, 내 주변 또는 원하는 지역에서 적절한 심리상담 기관을 탐색할 수 있도록 구성한 정적 웹 애플리케이션입니다.
+토닥은 사용자가 상담센터를 검색하고 지도와 목록으로 확인할 수 있으며, 상담과 연계된 정부지원사업 정보를 찾아볼 수 있도록 만든 정적 웹 애플리케이션입니다.
 
-- 메인 랜딩 페이지 구성
-- 상담센터 검색 페이지 구성
-- 이름/키워드 기반 검색
-- 지역 기반 검색
-- 내 주변 상담센터 조회
-- Kakao Map 기반 지도 표시
-- 반응형 UI 디자인
+현재 구현된 주요 기능은 상담센터 키워드 검색, 지역 검색, 내 주변 검색, 지도 마커 표시, 정부지원사업 목록 조회입니다.
 
 ## 주요 기능
 
-### 1. 메인 페이지
-- 서비스 소개 및 브랜드 메시지 전달
-- 상담센터 찾기 진입 버튼
-- 상담사 찾기, 정부바우처 등 서비스 안내 카드
-
-### 2. 상담센터 찾기 페이지
-- 상담센터명 또는 주소 검색
-- 지역 선택 기반 검색
-- 현재 위치 기반 주변 검색
-- 검색 결과 목록 및 지도 표시
-
-### 3. 지도 연동
-- Kakao Maps JavaScript SDK 사용
-- Kakao Local API를 통한 장소 검색
-- 검색 결과를 지도 마커와 목록에 함께 표시
+- 상담센터 이름 또는 키워드 검색
+- 지역 선택을 통한 상담센터 검색
+- 브라우저 위치 권한을 이용한 내 주변 검색
+- Kakao Map 지도와 검색 결과 목록 연동
+- 정부지원사업 카드 목록 조회 및 새로고침
+- 외부 API 장애 시 기본 지원사업 데이터 표시
+- 로그인·회원가입 화면 및 역할별 회원가입 입력 UI
 
 ## 기술 스택
 
-- HTML5
-- CSS3
-- JavaScript
-- Vite
-- Kakao Maps API
-- Kakao Local API
-- Node.js / Express
+| 분류 | 기술 |
+|---|---|
+| 프런트엔드 | HTML5, CSS3, Vanilla JavaScript |
+| 빌드 도구 | Vite 8 |
+| 지도 및 장소 검색 | Kakao Maps SDK, Kakao Local API |
+| 서버 프록시 | Cloudflare Workers |
+| 정적 배포 | Cloudflare Workers Static Assets |
+| 외부 데이터 | 중앙부처 복지 API, 사회서비스 Open API |
 
 ## 프로젝트 구조
 
 ```text
-project/
-├── front-end/
-│   ├── .env
-│   ├── app.js
-│   ├── index.html
-│   ├── search.html
-│   ├── style.css
-│   ├── css/
-│   ├── icon-img/
-│   └── js/
-├── back-end/
-├── dist/
-├── package.json
-├── wrangler.jsonc
-├── README.md
-└── .gitignore
+.
+├── front-end/          # 화면과 브라우저 JavaScript
+│   ├── css/            # 페이지별 및 공통 스타일
+│   ├── js/             # 검색, 로그인, 회원가입 등 클라이언트 코드
+│   ├── icon-img/       # 이미지 및 아이콘
+│   └── *.html          # 메인, 검색, 지원, 로그인, 회원가입 페이지
+├── src/
+│   └── worker.js       # /api/support 프록시 및 정적 자산 라우팅
+├── docs/
+│   └── TECHNICAL.md    # 상세 기술 문서
+├── build.mjs           # Vite 빌드 실행 스크립트
+├── vite.config.js      # 개발 서버와 프록시 설정
+├── wrangler.jsonc      # Cloudflare Workers 배포 설정
+└── package.json
 ```
 
-## 환경 변수 설정
+## 화면 구성
 
-`front-end/.env` 파일에서 Kakao 및 공공데이터 API 키를 설정합니다.
+| 페이지 | 설명 |
+|---|---|
+| `index.html` | 서비스 소개 및 주요 메뉴 |
+| `search.html` | 상담센터 검색 및 지도 표시 |
+| `support.html` | 정부지원사업 목록 조회 |
+| `login.html` | 로그인 화면 |
+| `sign-up.html` | 개인·기관 회원가입 화면 |
 
-```env
-VITE_KAKAO_JAVASCRIPT_KEY=your_kakao_javascript_key
-VITE_KAKAO_REST_API_KEY=your_kakao_rest_api_key
-VITE_MOLIT_API_KEY=your_molit_key
+## 동작 구조
 
-# 사회서비스 전자바우처 OpenAPI
-VITE_SOCIAL_SERVICE_API_KEY=your_socialservice_service_key
-VITE_SOCIAL_SERVICE_BASE_URL=https://api.socialservice.or.kr:444/api/service
-VITE_SOCIAL_SERVICE_TYPE_CODE=8000
-VITE_SUPPORT_ROWS_PER_PAGE=100
-VITE_SUPPORT_MAX_PAGES=5
+```mermaid
+flowchart LR
+    User[사용자 브라우저]
+    Assets[정적 웹 파일]
+    Worker[Cloudflare Worker]
+    Kakao[Kakao Maps / Local API]
+    Welfare[복지 및 사회서비스 API]
 
-# (선택) 기존 source 방식 호환
-VITE_PUBLIC_DATA_API_KEY=your_public_data_key
-VITE_PUBLIC_DATA_NATIONAL_URL=your_national_support_api_url
-VITE_PUBLIC_DATA_LOCAL_URL=your_local_support_api_url
-VITE_PUBLIC_DATA_YOUTH_URL=your_youth_support_api_url
-VITE_PUBLIC_DATA_KEY_PARAM=ServiceKey
-VITE_SUPPORT_PROXY_ENDPOINT=/api/support
+    User -->|HTML/CSS/JS 요청| Assets
+    User -->|상담센터 검색| Kakao
+    User -->|지원사업 조회| Worker
+    Worker -->|복지 정보 요청| Welfare
+    Welfare -->|JSON/XML 응답| Worker
+    Worker -->|정상화된 결과| User
 ```
 
-> 실제 검색 기능을 사용하려면 위 값이 필요합니다.
+- 상담센터 검색은 브라우저에서 Kakao Local API를 호출합니다.
+- 정부지원사업 조회는 Cloudflare Worker의 `/api/support` 프록시를 통해 외부 API를 호출합니다.
+- 외부 응답 형식과 필드 차이에 대응하기 위해 프런트에서 JSON/XML 응답을 정규화합니다.
 
-정부지원사업 페이지는 브라우저에서 공공데이터 API를 직접 호출하지 않고,
-Vite 개발 서버의 `/api/support` 프록시를 통해 호출합니다.
+## 시작하기
 
-기본 연동 방식(문서 기반)은 아래와 같습니다.
+### 요구 사항
 
-- `GET /api/support?api=serviceList&serviceType=8000&pageNo=1&numOfRows=100&_type=json`
-- `GET /api/support?api=serviceType`
-- `GET /api/support?api=sido`
-- `GET /api/support?api=signgu&sido=006`
-- `GET /api/support?api=providerList&sido=006&signgu=3620000&serviceType=8000`
-- `GET /api/support?api=qualityList&year=2026&sido=006&signgu=3620000`
+- Node.js 18 이상 권장
+- npm
+- Kakao Maps 및 Local API 키
+- 정부지원사업 조회를 위한 공공데이터 또는 사회서비스 API 키
 
-## 실행 방법
-
-### 1) 의존성 설치
+### 설치
 
 ```bash
 npm install
 ```
 
-### 2) 개발 서버 실행
+### 환경 변수
+
+로컬 개발용 환경 변수는 `front-end/.env`에 설정합니다.
+
+```env
+VITE_KAKAO_JAVASCRIPT_KEY=your_kakao_javascript_key
+VITE_KAKAO_REST_API_KEY=your_kakao_rest_api_key
+VITE_SUPPORT_PROXY_ENDPOINT=/api/support
+VITE_PUBLIC_DATA_TIMEOUT_MS=10000
+VITE_SUPPORT_ROWS_PER_PAGE=100
+VITE_SUPPORT_MAX_PAGES=5
+
+VITE_SOCIAL_SERVICE_API_KEY=your_social_service_api_key
+VITE_PUBLIC_DATA_API_KEY=your_public_data_api_key
+VITE_PUBLIC_DATA_KEY_PARAM=ServiceKey
+
+VITE_SOCIAL_SERVICE_BASE_URL=https://api.socialservice.or.kr:444/api/service
+VITE_PUBLIC_DATA_NATIONAL_URL=https://apis.data.go.kr/B554287/NationalWelfareInformationsV001/NationalWelfarelistV001
+VITE_PUBLIC_DATA_LOCAL_URL=your_local_support_api_url
+VITE_PUBLIC_DATA_YOUTH_URL=your_youth_support_api_url
+VITE_WELFARE_SEARCH_WORDS=정신건강,심리상담,자살예방,마음건강
+VITE_WELFARE_THEME_CODES=
+```
+
+실제 API 키는 GitHub에 올리지 마세요. 배포 환경에서는 키를 Cloudflare Workers 환경 변수로 주입해야 합니다.
+
+Worker에서 사용하는 주요 환경 변수:
+
+```text
+DATA_API_KEY
+DATA_API_KEY_PARAM
+SOCIAL_SERVICE_BASE_URL
+PUBLIC_DATA_NATIONAL_URL
+PUBLIC_DATA_LOCAL_URL
+PUBLIC_DATA_YOUTH_URL
+```
+
+## 실행
+
+### 개발 서버
 
 ```bash
 npm run dev
 ```
 
-기본적으로 Vite 개발 서버가 실행되며, 브라우저에서 메인 페이지를 확인할 수 있습니다.
+기본 경로는 Vite가 안내하는 로컬 주소입니다.
 
-### 3) 프로덕션 빌드
+### 빌드
 
 ```bash
 npm run build
 ```
 
-빌드 결과는 `dist` 폴더에 생성됩니다.
+빌드 산출물은 `dist` 디렉터리에 생성됩니다.
 
-## 배포 정보
+### 미리보기
 
-- Vite 기반 정적 사이트 빌드
-- Cloudflare Wrangler 설정 포함
-- `wrangler.jsonc`를 통해 배포 환경 구성 가능
+```bash
+npm run preview
+```
 
-## 참고
+## Cloudflare 배포
 
-본 프로젝트는 실제 API 키가 있어야 검색 기능이 정상적으로 동작합니다. 로컬 환경에서 테스트할 경우 `.env` 파일의 값이 올바르게 설정되어 있는지 확인해주세요.
+`wrangler.jsonc`는 빌드 결과물과 Worker를 다음과 같이 연결합니다.
+
+- Worker 진입점: `src/worker.js`
+- 정적 파일 위치: `dist`
+- 정적 자산 바인딩: `ASSETS`
+
+배포 전에 `dist` 빌드와 `DATA_API_KEY` 등 Worker Secret을 설정해야 합니다.
+
+## 현재 구현 범위
+
+- 상담센터 검색과 지도 표시는 실제 Kakao API 연동으로 동작합니다.
+- 정부지원사업 목록은 Worker 프록시와 fallback 데이터 구조를 사용합니다.
+- 로그인·회원가입 화면의 입력 검증은 구현되어 있지만 실제 인증 서버와 데이터베이스 저장은 아직 없습니다.
+- 일부 상담사 찾기 및 약관 링크는 안내 알림만 표시합니다.
+- `search.js`는 현재 페이지 로딩 코드와 연결되어 있지 않습니다.
+
+자세한 기능별 구현 현황과 외부 API 구조는 [기술 문서](docs/TECHNICAL.md)를 참고하세요.
+
+## 보안 주의 사항
+
+- `.env`와 `.dev.vars` 같은 비밀 설정 파일을 커밋하지 마세요.
+- 공개 저장소에 Kakao REST 키를 직접 포함하지 마세요.
+- 정부지원사업 API 키는 Worker 서버 측에서 주입되도록 구성되어 있습니다.
+- 상담센터 검색에 사용되는 브라우저 환경 변수는 빌드 산출물에 노출될 수 있으므로 도메인 제한 등을 설정하는 것이 좋습니다.
 
 ## 라이선스
 
-- ISC
+현재 패키지 설정 기준 라이선스는 ISC입니다.

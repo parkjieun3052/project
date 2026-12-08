@@ -1,8 +1,9 @@
-
 {
   "name": "project",
+  "main": "src/worker.js",
   "compatibility_date": "2026-10-23",
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist",
+    "binding": "ASSETS"
   }
 }
